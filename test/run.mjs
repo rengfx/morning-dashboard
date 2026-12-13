@@ -4,10 +4,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { scoreDay } from '../lib/score.js';
+import { scoreDay, solarNoonMin } from '../lib/score.js';
 import { pressureAt, daySeries, workPressure, pressureWindow, swingSpans } from '../public/js/pressure.js';
 import { parseICS, eventsOn, parseGame } from '../lib/ics.js';
-import { dstInfo } from '../public/js/time.js';
+import { dstInfo, fm } from '../public/js/time.js';
 import * as astro from '../public/js/astro.js';
 import cfgMod from '../config/dashboard.config.js';
 import { parseClasses, classesIn, scheduleUrl } from '../lib/hume.js';
@@ -131,7 +131,41 @@ const bkWet = scoreDay({ ...thu, park: { hourly: { ...thu.park.hourly, precipPct
 check('R20 rain at the court → RAIN', bkWet.status === 'RAIN', bkWet.status);
 const satHoops = scoreDay({ ...sat, calendar: [{ title: 'Basketball', start: '10:00', end: '12:00' }] }, cfg);
 check('R20 weekend Basketball adds a section, keeps the Hume day', satHoops.order.includes('basketball') && satHoops.order.includes('humeDay'), satHoops.order.join());
-check('R21 sun window 90 min centred on UV peak', (() => { const s = scoreDay(sat, cfg).sections.find((x) => x.type === 'sun'); return s.start === '11:15' && s.end === '12:45' && s.uvPeakAt === '12:00'; })());
+{ const s = scoreDay(sat, cfg).sections.find((x) => x.type === 'sun');
+  check('R21/R54 sun window 90 min centred on solar noon (Oct 31 PDT: noon 12:37 → 11:52–13:22)', s.start === '11:52' && s.end === '13:22' && s.uvPeakAt === '12:37', `${s.start}–${s.end} peak ${s.uvPeakAt}`); }
+
+// R54 solar noon vs an independent method: the NOAA Solar Calculator spreadsheet (Meeus equation of time),
+// not astro.js. Held-out dates: none of these were used to build the code. Venice lon −118.47, America/Los_Angeles.
+{ const noaa = (date, lon, utcOffH) => {
+    const R = Math.PI / 180, [y, mo, d] = date.split('-').map(Number);
+    let t = 720 - 4 * lon + utcOffH * 60;
+    for (let k = 0; k < 3; k++) {
+      const T = (Date.UTC(y, mo - 1, d) / 864e5 + 2440587.5 + (t - utcOffH * 60) / 1440 - 2451545) / 36525;
+      const L = (280.46646 + T * (36000.76983 + T * 0.0003032)) % 360, M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
+      const e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
+      const eps = 23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60) / 60 + 0.00256 * Math.cos((125.04 - 1934.136 * T) * R);
+      const yv = Math.tan(eps / 2 * R) ** 2;
+      const eot = 4 / R * (yv * Math.sin(2 * L * R) - 2 * e * Math.sin(M * R) + 4 * e * yv * Math.sin(M * R) * Math.cos(2 * L * R) - 0.5 * yv * yv * Math.sin(4 * L * R) - 1.25 * e * e * Math.sin(2 * M * R));
+      t = 720 - 4 * lon - eot + utcOffH * 60;
+    }
+    return t; };
+  const cases = [['2026-12-13', -8], ['2026-07-04', -7], ['2026-03-08', -7], ['2026-03-07', -8], ['2026-11-01', -8], ['2026-02-11', -8], ['2026-06-21', -7], ['2027-01-20', -8]];
+  for (const [dt, off] of cases) {
+    const got = solarNoonMin(dt, cfg.location, cfg.location.tz), want = noaa(dt, cfg.location.lon, off);
+    check(`R54 solar noon ${dt} = ${fm(want)} (NOAA) ±15 s`, Math.abs(got - want) <= 0.25, `got ${fm(got)} (${got.toFixed(2)}) want ${want.toFixed(2)}`);
+  }
+  const dec = { ...sat, date: '2026-12-13', weekday: 'SUN' }, sd = scoreDay(dec, cfg).sections.find((x) => x.type === 'sun');
+  check('R54 Sun Dec 13 2026: window 11:03–12:33, peak 11:48 (not on the hour)', sd.start === '11:03' && sd.end === '12:33' && sd.uvPeakAt === '11:48', `${sd.start}–${sd.end} @${sd.uvPeakAt}`);
+  const jul = { ...sat, date: '2026-07-04', weekday: 'SAT' }, sj = scoreDay(jul, cfg).sections.find((x) => x.type === 'sun');
+  check('R54 Sat Jul 4 2026 (PDT): peak ~12:58, window 12:13–13:43', sj.uvPeakAt === '12:58' && sj.start === '12:13' && sj.end === '13:43', `${sj.start}–${sj.end} @${sj.uvPeakAt}`);
+  // Same hourly UV data, different dates → the window moves with the date. Old code gave the same HH:15 every time.
+  const starts = ['2026-02-14', '2026-05-02', '2026-08-15', '2026-11-07'].map((dt) => scoreDay({ ...sat, date: dt }, cfg).sections.find((x) => x.type === 'sun').start);
+  check('R54 window start follows the date, not the forecast hour (4 dates, same UV data → 4 different starts)', new Set(starts).size === 4, starts.join(' '));
+  const f01 = JSON.parse(readFileSync(join(root, 'fixtures/2026-11-01-sun-real.json'), 'utf8')).input, s01 = scoreDay(f01, cfg).sections.find((x) => x.type === 'sun');
+  check('R54 Nov 1: UV 3.7@11, 4.1@12, 3.7@13 → value at noon 11:37 ≈ 4.0 (between hours, ≤ hourly max)', s01.uvPeak >= 3.9 && s01.uvPeak <= 4.1, `${s01.uvPeak}@${s01.uvPeakAt}`);
+  const f25 = JSON.parse(readFileSync(join(root, 'fixtures/2026-10-25-sun-real.json'), 'utf8')).input, s25 = scoreDay(f25, cfg).sections.find((x) => x.type === 'sun');
+  check('R54 Oct 25: UV 2.2@10 → 3.1@11 → sunscreen from 10:55 (to 5 min, not 11:00)', s25.sunscreen[0] === '10:55', JSON.stringify(s25.sunscreen)); }
+
 
 // R29 walk home at closing (Fri Nov 13 evening: 20% at 20:00, 22% at 21:00, 25% at 22:00)
 const evening = (pcts) => ({ ...tue, lakers: null, hourly: { ...tue.hourly, precipPct: tue.hourly.precipPct.map((v, i) => (i in pcts ? pcts[i] : 0)) } });

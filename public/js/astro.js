@@ -46,6 +46,14 @@ export function sunAltAz(date, obs) {
   return altAz(q.ra, q.dec, jd, obs);
 }
 
+/** Solar noon (Sun on the local meridian, hour angle 0) nearest `near` (a Date). Newton steps on the
+ *  hour angle: 1° of hour angle = 4 min. Converges to < 1 s in 3 steps. This is the clear-sky UV peak. */
+export function solarNoon(near, obs) {
+  let t = near.getTime();
+  for (let k = 0; k < 4; k++) t -= sunAltAz(new Date(t), obs).ha * 4 * 60000;
+  return new Date(t);
+}
+
 export function moonAltAz(date, obs) {
   const jd = julian(date), m = moonEcliptic(jd), eps = sunEcliptic(jd).eps, q = eclToEq(m.lon, m.lat, eps);
   const r = altAz(q.ra, q.dec, jd, obs);

@@ -68,7 +68,7 @@ Section types:
 - The swell height shows only in the cell. No large swell number.
 
 **Sun section**
-- Status: sun window `HH:00–HH:00` + `UV n@HH:MM` (rule R7).
+- Status: sun window `HH:MM–HH:MM` + `UV n@HH:MM` (rules R7, R21, R54).
 - Chart 06:00–20:00: temperature line, UV line (dashed), UV 3 "sunscreen" guide line, sun window band.
 - Label format: temperature `68°@14:00`, UV `5@13:00`.
 - Cells: SUNSCREEN (time range UV ≥ 3) · SUNRISE · SUNSET.
@@ -176,6 +176,7 @@ Added 2026-10-31 from two weekends of real data:
 - **R51 Book one class.** Each class row (not CLOSED) links to that class's own Sign Up page: `classUrl` with the feed's class id (`/schedule/checkout/{id}`). On iPhone, `classAppUrl` is used instead when set (null: tested 2026-11-18, no app path opens one class).
 - **R52 Pressure detail.** The pressure banners are one block; tap it (or the pressure lines) to open a detail panel: 72 h graph (24 h back, 48 h ahead; Venice solid, Torrance dashed, work hours and night shaded, NOW line), 24-h change bars with ±WATCH/±FLAG guides, and facts: now (both places), last 24 h, FLAG (or WATCH) spans in the next 48 h with peak and time, work-hours max and range, the level key. Tap again to close.
 - **R53 JEFIT opens the app.** The JEFIT tag and exercise list are one link to `jefitUrl` (www.jefit.com/my-jefit/workouts). jefit.com's apple-app-site-association lists all paths for the JEFIT app, so on iPhone the link opens the app; without the app it opens the website.
+- **R54 Sun peak = solar noon, to the minute.** The UV peak time is solar noon (Sun on the meridian) from the date and `location` (lat/lon, tz), not the hour of max forecast UV. Sun window = `windowHours` centred on it, shown to the minute (e.g. Dec 13: 11:03–12:33, peak 11:48; Jul 4: 12:13–13:43, peak 12:58). Peak UV value = quadratic through the 3 forecast hours around solar noon, at solar noon. Sunscreen start = when UV rises to `sunscreenUv` (linear between hours, to 5 min), like LOW UV FROM (R36). Hide rule (max hourly UV < 1) unchanged. Replaces the "hour of max UV" part of R7/R21. Temperature peak stays hourly.
 
 ## 4. Data sources
 

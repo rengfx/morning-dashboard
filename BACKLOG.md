@@ -53,6 +53,10 @@
 - Moon-height histogram: mark moonrise / moonset times.
 - Lakers TV: the feed only names national TV; local games show `LOCAL`.
 
+## Done (2026-12-13 session)
+
+- Sun window on solar noon, to the minute (R54, D67). Root cause: peak = hour of max hourly UV → window always HH:15–HH:45. Now peak = solar noon from date + location (Dec 13: 11:03–12:33 @11:48). Sunscreen start to 5 min. Tests: 13 new R54 checks vs the NOAA spreadsheet method on 8 held-out dates (±15 s); 5 fixture sun windows updated. All pass.
+
 ## Done (2026-11-21 session)
 
 - Tap the JEFIT tag to open the JEFIT app (R53).
